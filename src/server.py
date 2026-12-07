@@ -1,6 +1,3 @@
-import socket
-import threading
-import time
 import sys
 import asyncio
 
@@ -18,12 +15,6 @@ except (ValueError, IndexError):
         f"Make sure port number is integer data type for next time.\nUsing default port {PORT}"
     )
 
-server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-server.bind(("0.0.0.0", PORT))
-server.listen()
-
-print("Server is listening...")
-
 
 private_key = generate_private_rsa_key()
 public_key_bytes = serialize_public_key(private_key)
@@ -37,29 +28,20 @@ client_map = {}
 users_muted = {}
 
 up_time_ = []
-uptime_thread = threading.Thread(target=UpTime, args=(up_time_, client_map))
-uptime_thread.start()
-
-server_console_thread = threading.Thread(
-    target=server_console,
-    daemon=False,
-    args=(client_map, database, users_muted),
-).start()
 
 
-while True:
+async def handle_connection(reader, writer):
     try:
-        conn, addr = server.accept()
-
         key_length = len(public_key_bytes)
         header = key_length.to_bytes(4, byteorder="big")
 
-        conn.sendall(header + public_key_bytes)
+        writer.write(header + public_key_bytes)
+        await writer.drain()
 
-        header = recv_exact(conn, 4)
+        header = await reader.readexactly(4)
         key_length = int.from_bytes(header, byteorder="big")
 
-        encrypted_aes_key = recv_exact(conn, key_length)
+        encrypted_aes_key = await reader.readexactly(key_length)
 
         aes_key = private_key.decrypt(
             encrypted_aes_key,
@@ -72,32 +54,50 @@ while True:
 
         encryption = Encryption(aes_key)
 
-        thread = threading.Thread(
-            target=handle_client,
-            args=(
-                conn,
-                client_list,
-                encryption,
-                up_time_,
-                messages,
-                client_map,
-                up_time_,
-                database,
-                users_muted,
-            ),
-            daemon=True,
-        )
-
-        thread.start()
-
-    except (KeyboardInterrupt, OSError):
-        database.close_connection()
-        shutdown_socket(
-            server,
+        await handle_client(
+            reader,
+            writer,
             encryption,
-            "SOCKET_CLOSING|",
-            "#ffffff",
-            "Server has disconnected.\nDisconnecting all users in",
+            up_time_,
+            messages,
             client_map,
+            up_time_,
+            database,
+            users_muted,
         )
-        sys.exit()
+    except asyncio.IncompleteReadError:
+        print(f"Client disconnected: {writer.get_extra_info('peername')}")
+
+    except OSError as e:
+        print(f"Connection error: {writer.get_extra_info('peername')} - {e}")
+
+
+async def main():
+    uptime_task = asyncio.create_task(UpTime(up_time_, client_map))
+
+    server_console_task = asyncio.create_task(
+        server_console(client_map, database, users_muted)
+    )
+    server = await asyncio.start_server(
+        lambda r, w: handle_connection(r, w), host="0.0.0.0", port=PORT
+    )
+
+    try:
+        async with server:
+            await server.serve_forever()
+
+    finally:
+        uptime_task.cancel()
+        await asyncio.gather(uptime_task, return_exceptions=True)
+
+        server_console_task.cancel()
+        await asyncio.gather(server_console_task, return_exceptions=True)
+
+        server.close()
+        await server.wait_closed()
+
+
+try:
+    asyncio.run(main())
+except KeyboardInterrupt:
+    print("Server stopped.")

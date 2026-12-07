@@ -1,9 +1,8 @@
-import socket
 import sys
 
 
-def shutdown_socket(
-    socket_,
+async def shutdown_socket(
+    socket,
     encryption,
     message_tag,
     message_color,
@@ -13,26 +12,30 @@ def shutdown_socket(
 ):
     try:
         if client_map and not username:
-            for client, values in client_map.items():
+            for values in client_map.values():
                 encryption_ = values["encryption"]
                 quit_encrypted = encryption_.encrypt(
                     message_tag + message_color + quit_message
                 )
+
+                writer = values["writer"]
+
                 message_length = len(quit_encrypted)
                 header = message_length.to_bytes(4, byteorder="big")
-                client.sendall(header + quit_encrypted)
+                writer.write(header + quit_encrypted)
+                await writer.drain()
 
-                client.shutdown(socket.SHUT_RDWR)
-                client.close()
+                writer.close()
+                await writer.wait_closed()
 
-            socket_.close()
-            sys.exit()
+            socket.close()
+            await socket.wait_closed()
             return
         else:
-            if username and client_map:
+            if username and client_map and not encryption:
                 for client, values in client_map.items():
                     if username == values["username"]:
-                        encryption = client_map[client]["encryption"]
+                        encryption = values["encryption"]
                         break
 
             quit_encrypted = encryption.encrypt(
@@ -41,9 +44,11 @@ def shutdown_socket(
             message_length = len(quit_encrypted)
             header = message_length.to_bytes(4, byteorder="big")
 
-            socket_.sendall(header + quit_encrypted)
+            socket.write(header + quit_encrypted)
+            await socket.drain()
 
-            socket_.shutdown(socket.SHUT_WR)
-            socket_.close()
-    except (OSError, RuntimeWarning, RuntimeError, ConnectionResetError):
-        pass
+            socket.close()
+            await socket.wait_closed()
+            return
+    except (OSError, RuntimeWarning, RuntimeError, ConnectionResetError) as e:
+        print(e)

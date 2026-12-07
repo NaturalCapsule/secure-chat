@@ -13,14 +13,21 @@ def compare_roles(commander_role: str, user_role: str):
 def get_user_role(username, client_map):
     for client, values in client_map.items():
         if username == values["username"]:
-            return client_map[client]["role"]
+            return values["role"]
     return False
 
 
 def get_user_encryption_key(user_client, client_map):
     for client, values in client_map.items():
         if user_client == client:
-            return client_map[user_client]["encryption"]
+            return values["encryption"]
+    return False
+
+
+def get_user_writer(username, client_map):
+    for values in client_map.values():
+        if username == values["username"]:
+            return values["writer"]
     return False
 
 
@@ -31,14 +38,24 @@ def get_user_client(username, client_map):
     return False
 
 
-def kick_user(commander_role, username, client_map, share_message, encryption, logger):
+async def kick_user(
+    commander_role,
+    username,
+    client_map,
+    share_message,
+    encryption,
+    logger,
+    send_message_to_client,
+):
     user_role = get_user_role(username, client_map)
     user_client = get_user_client(username, client_map)
+    user_writer = get_user_writer(username, client_map)
+    user_key = get_user_encryption_key(user_client, client_map)
 
     if user_role and compare_roles(commander_role, user_role) and user_client:
-        shutdown_socket(
-            user_client,
-            encryption,
+        await shutdown_socket(
+            user_writer,
+            user_key,
             "SOCKET_CLOSING|",
             "#ffffff",
             "You have been kicked.",
@@ -46,14 +63,37 @@ def kick_user(commander_role, username, client_map, share_message, encryption, l
             username,
         )
 
-        share_message(
-            "SOCKET_CLOSING|",
-            "#ffffff",
-            f"{username} has been kicked",
-            user_client,
+        client_map.pop(user_client, None)
+
+        message_tag = "USERS_CONNECTED|"
+
+        userss = ""
+        for user in client_map.values():
+            userss += f"{user['color']}● {user['username']} ({user['role']})|USERS_LIST"
+
+        await share_message(
+            message_tag,
+            "",
+            userss,
+            None,
             client_map,
         )
 
+        clients_connected = str(len(client_map))
+        await share_message(
+            "USER_COUNT|",
+            "",
+            clients_connected,
+            None,
+            client_map,
+        )
+        await share_message(
+            "SOCKET_CLOSING|",
+            "#ffffff",
+            f"{username} has been kicked",
+            None,
+            client_map,
+        )
         logger.info(f"{username} has been kicked.")
 
 
@@ -67,7 +107,7 @@ def check_passed_time(username, client_map, current_time, backup):
         return False
 
 
-def mute(
+async def mute(
     commander_role,
     client_map,
     commander_username,
@@ -87,7 +127,7 @@ def mute(
         if user_client:
             client_map[user_client]["muted_until"] = muted_time
             backup[user_username] = muted_time
-            share_messages(
+            await share_messages(
                 "USER_MUTED|",
                 "#ffffff",
                 f"{user_username} has been muted by {commander_username} for {duration} seconds.",
@@ -113,7 +153,7 @@ def mute(
         print("Error. user role not found or comparing roles failed.")
 
 
-def unmute(
+async def unmute(
     commander_role,
     client_map,
     commander_username,
@@ -130,7 +170,7 @@ def unmute(
         if user_client:
             client_map[user_client]["muted_until"] = False
             backup[user_username] = False
-            share_messages(
+            await share_messages(
                 "USER_MUTED|",
                 "#ffffff",
                 f"{user_username} has been unmuted by {commander_username}.",
@@ -183,7 +223,6 @@ def promote(
                 return
 
             changed_role_name = list_roles[user_role_index + 1][0]
-            # changed_role_index = list_roles[user_role_index + 1][1]
 
         else:
             msg = "Demoted"

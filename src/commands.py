@@ -38,6 +38,26 @@ def get_user_client(username, client_map):
     return False
 
 
+# def send_commands_to_user(username, message, client_map, send_message_to_client):
+#     user_role = get_user_role(username, client_map)
+#     user_client = get_user_client(username, client_map)
+#     user_writer = get_user_writer(username, client_map)
+#     user_key = get_user_encryption_key(user_client, client_map)
+#
+#     if user_role and user_role > 0:
+#         send_message_to_client("ALERT_USER|", "#ffffff", message, user_writer, user_key)
+#     elif user_role == 0:
+#         send_message_to_client(
+#             "ALERT_USER|",
+#             "#ffffff",
+#             "Not available for user role.",
+#             user_writer,
+#             user_key,
+#         )
+#     else:
+#         print("An error occured.")
+
+
 async def kick_user(
     commander_role,
     username,

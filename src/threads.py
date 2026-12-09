@@ -8,7 +8,7 @@ import asyncio
 
 from argon2 import PasswordHasher
 from commands import *
-import encryption
+# import encryption
 
 
 if platform.system() == "Linux":
@@ -31,6 +31,20 @@ logger.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+
+
+help_user = """---------COMMANDS---------
+
+1) /mute <user> <duration>
+2) /kick <user>
+3) /promote <user>
+4) /demote <user>
+5) /unmute <user>
+
+---------DIRECT MESSAGE---------
+@<user-to-message> <message>
+
+"""
 
 logger.getLogger("asyncio").setLevel(logging.WARNING)
 
@@ -666,93 +680,103 @@ async def handle_client(
             elif decrypted_data.startswith("COMMAND|"):
                 decrypted_data = decrypted_data[len("COMMAND|") :]
                 command = decrypted_data.split(" ")
-                try:
-                    user_username = command[1].strip()
-                except IndexError:
-                    user_username = ""
+
+                if decrypted_data.startswith("/help"):
                     await send_message_to_client(
                         "ALERTING_USER|",
                         "#ffffff",
-                        "Next time try to add a username instead of leaving it blank.",
-                        writer,
+                        help_user,
+                        client_map[client_socket]["writer"],
                         encryption,
                     )
-
-                if command[0] in commands and database.find_name(user_username):
-                    print(f"{username} ENTERED: " + decrypted_data)
-                    logger.info(f"{username} Entered: {decrypted_data}")
-
-                    commander_role = client_map[client_socket]["role"]
-                    commander_username = client_map[client_socket]["username"]
-
-                    if decrypted_data.startswith("/promote"):
-                        promote(
-                            commander_role,
-                            client_map,
-                            commander_username,
-                            user_username,
-                            database.update_user,
-                            logger=logger,
-                        )
-
-                    elif decrypted_data.startswith("/demote"):
-                        promote(
-                            commander_role,
-                            client_map,
-                            commander_username,
-                            user_username,
-                            database.update_user,
-                            promote=False,
-                        )
-
-                    elif decrypted_data.startswith("/kick"):
-                        await kick_user(
-                            commander_role,
-                            user_username,
-                            client_map,
-                            share_messages,
+                else:
+                    try:
+                        user_username = command[1].strip()
+                    except IndexError:
+                        user_username = ""
+                        await send_message_to_client(
+                            "ALERTING_USER|",
+                            "#ffffff",
+                            "Next time try to add a username instead of leaving it blank.",
+                            writer,
                             encryption,
-                            logger,
-                            send_message_to_client,
                         )
 
-                    elif decrypted_data.startswith("/mute"):
-                        try:
-                            duration = int(command[2].strip())
-                            await mute(
+                    if command[0] in commands and database.find_name(user_username):
+                        print(f"{username} ENTERED: " + decrypted_data)
+                        logger.info(f"{username} Entered: {decrypted_data}")
+
+                        commander_role = client_map[client_socket]["role"]
+                        commander_username = client_map[client_socket]["username"]
+
+                        if decrypted_data.startswith("/promote"):
+                            promote(
                                 commander_role,
                                 client_map,
                                 commander_username,
                                 user_username,
-                                duration,
+                                database.update_user,
+                                logger=logger,
+                            )
+
+                        elif decrypted_data.startswith("/demote"):
+                            promote(
+                                commander_role,
+                                client_map,
+                                commander_username,
+                                user_username,
+                                database.update_user,
+                                promote=False,
+                            )
+
+                        elif decrypted_data.startswith("/kick"):
+                            await kick_user(
+                                commander_role,
+                                user_username,
+                                client_map,
+                                share_messages,
+                                encryption,
+                                logger,
+                                send_message_to_client,
+                            )
+
+                        elif decrypted_data.startswith("/mute"):
+                            try:
+                                duration = int(command[2].strip())
+                                await mute(
+                                    commander_role,
+                                    client_map,
+                                    commander_username,
+                                    user_username,
+                                    duration,
+                                    current_timemonotinoc,
+                                    share_messages,
+                                    backup,
+                                    logger,
+                                )
+                            except IndexError:
+                                await send_message_to_client(
+                                    "ALERTING_USER|",
+                                    "#ffffff",
+                                    "Next time try to add a duration instead of leaving it blank",
+                                    client_socket,
+                                    encryption,
+                                )
+
+                        elif decrypted_data.startswith("/unmute"):
+                            await unmute(
+                                commander_role,
+                                client_map,
+                                commander_username,
+                                user_username,
                                 current_timemonotinoc,
                                 share_messages,
                                 backup,
                                 logger,
                             )
-                        except IndexError:
-                            await send_message_to_client(
-                                "ALERTING_USER|",
-                                "#ffffff",
-                                "Next time try to add a duration instead of leaving it blank",
-                                client_socket,
-                                encryption,
-                            )
-
-                    elif decrypted_data.startswith("/unmute"):
-                        await unmute(
-                            commander_role,
-                            client_map,
-                            commander_username,
-                            user_username,
-                            current_timemonotinoc,
-                            share_messages,
-                            backup,
-                            logger,
-                        )
-                else:
-                    print("Command or username not found")
-                    logger.warning(f"{username}, Command or username not found!")
+                    else:
+                        print("Command or username not found")
+                        logger.warning(f"{username}, Command or username not found!")
 
             if decrypted_data.startswith(("USER_DISCONNECTED|", "USER_JOINED|")):
                 if decrypted_data.startswith("USER_JOINED|"):
